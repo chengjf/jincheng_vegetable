@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,8 +15,6 @@ import (
 	"time"
 
 	"golang.org/x/net/html"
-
-	"github.com/aliyun/fc-runtime-go-sdk/fc"
 )
 
 type Product struct {
@@ -59,156 +56,38 @@ type PageData struct {
 func main() {
 	// 设置日志输出 直接打印到console
 	fmt.Println("=== 晋城蔬菜价格查询工具 ===")
-
-	// 检查是否在阿里云函数环境中运行
-	if os.Getenv("FC_RUNTIME_VERSION") != "" {
-		fmt.Println("阿里云函数环境，不执行main函数")
-		// 阿里云函数环境，不执行main函数
-		fc.Start(HandleHttpRequestWithHtml)
-		return
-	}
-
-	// 本地环境执行
-	runLocalMode()
+	runServerMode()
 }
 
-// runLocalMode 本地运行模式
-func runLocalMode() {
-	// 检查是否有命令行参数
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "test":
-			// 运行测试模式
-			RunTests()
-			return
-		case "debug":
-			// 运行调试模式
-			runDebugMode()
-			return
+func runServerMode() {
+	fmt.Println("run server mode")
+
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// INSERT_YOUR_CODE
+		fmt.Printf("Request: %s %s from %s\n", r.Method, r.URL.String(), r.RemoteAddr)
+		// 这里可以根据需要返回页面或API数据
+		rr, err := HandleHttpRequestWithHtml(r.Context(), AliyunFunctionRequest{})
+		if err != nil {
+
 		}
-	}
+		// INSERT_YOUR_CODE
+		w.Write([]byte(rr.Body))
 
-	// 加载配置
-	config, err := LoadConfig("config.json")
-	if err != nil {
-		fmt.Printf("加载配置文件失败: %v\n", err)
-		fmt.Println("使用默认配置...")
-		config = GetConfig()
-	}
-
-	fmt.Println("=== 晋城蔬菜价格查询工具 ===")
-	fmt.Printf("超时设置: %d秒\n", config.Timeout)
-	fmt.Printf("重试次数: %d次\n", config.RetryCount)
-	fmt.Println("正在获取商品信息...")
-
-	// 获取所有商品信息
-	products, err := fetchAllProductInfo(config.UrlFv, config.Cookie)
-
-	if err != nil {
-		fmt.Printf("获取商品信息失败: %v\n", err)
-		return
-	}
-
-	// 显示结果
-	if len(products) == 0 {
-		fmt.Println("\n未找到任何商品信息")
-		return
-	}
-
-	fmt.Printf("\n=== 找到 %d 个商品 ===\n", len(products))
-	for i, product := range products {
-		fmt.Printf("\n--- 商品 %d ---\n", i+1)
-		fmt.Printf("商品ID: %s\n", product.ID)
-		fmt.Printf("商品名称: %s\n", product.Name)
-		fmt.Printf("价格: %.2f元\n", product.Price)
-		fmt.Printf("规格: %s\n", product.Spec)
-
-		if product.IsPackaged {
-			// 包装商品显示包装价格
-			fmt.Printf("包装价格: %.2f%s\n", product.PricePerJin, product.Unit)
-		} else {
-			// 重量商品显示每斤价格
-			if product.PricePerJin > 0 {
-				fmt.Printf("每斤价格: %.2f%s\n", product.PricePerJin, product.Unit)
-			} else {
-				fmt.Printf("每斤价格: 无法计算\n")
-			}
-		}
-	}
-
-	out, err := HandleHttpRequestWithHtml(context.Background(), AliyunFunctionRequest{
-		URL:    config.UrlFv,
-		Cookie: config.Cookie,
-		Mode:   "normal",
 	})
-	if err != nil {
-
+	// INSERT_YOUR_CODE
+	// 从命令行参数获取端口号，默认为8080
+	port := "8080"
+	if len(os.Args) > 1 {
+		argPort := os.Args[1]
+		if argPort != "" {
+			port = argPort
+		}
 	}
-	fmt.Println(out)
-}
-
-// HandleRequest 阿里云函数入口函数
-func HandleRequest(ctx context.Context, request AliyunFunctionRequest) (AliyunFunctionResponse, error) {
-	fmt.Println("阿里云函数环境，执行HandleRequest函数")
-	// 设置响应头
-	headers := map[string]string{
-		"Content-Type":                 "application/json; charset=utf-8",
-		"Access-Control-Allow-Origin":  "*",
-		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-		"Access-Control-Allow-Headers": "Content-Type",
+	fmt.Printf("本地HTTP服务已启动，监听端口: %s\n", port)
+	if err := http.ListenAndServe(":"+port, nil); err != nil {
+		fmt.Printf("HTTP服务器启动失败: %v\n", err)
 	}
 
-	// 根据模式执行不同操作
-	var result interface{}
-	var err error
-
-	config, err := LoadConfig("config.json")
-	if err != nil {
-		return AliyunFunctionResponse{
-			StatusCode: 500,
-			Headers:    headers,
-			Body:       fmt.Sprintf(`{"error": "加载配置文件失败: %v"}`, err),
-		}, nil
-	}
-
-	switch request.Mode {
-	case "test":
-		result = runTestMode()
-	case "debug":
-		result = runDebugModeForFunction(config.UrlFv, config.Cookie)
-	case "normal", "":
-		result = runNormalModeForFunction(config.UrlFv, config.Cookie)
-	default:
-		return AliyunFunctionResponse{
-			StatusCode: 400,
-			Headers:    headers,
-			Body:       `{"error": "无效的模式，支持的模式：normal, debug, test"}`,
-		}, nil
-	}
-
-	if err != nil {
-		return AliyunFunctionResponse{
-			StatusCode: 500,
-			Headers:    headers,
-			Body:       fmt.Sprintf(`{"error": "执行失败: %v"}`, err),
-		}, nil
-	}
-
-	// 序列化结果
-	bodyBytes, err := json.Marshal(result)
-	if err != nil {
-		return AliyunFunctionResponse{
-			StatusCode: 500,
-			Headers:    headers,
-			Body:       `{"error": "序列化结果失败"}`,
-		}, nil
-	}
-
-	return AliyunFunctionResponse{
-		StatusCode: 200,
-		Headers:    headers,
-		Body:       string(bodyBytes),
-	}, nil
 }
 
 func fetchAllProductTypesConcurrently(config Config) PageData {
@@ -283,7 +162,6 @@ func fetchAllProductTypesConcurrently(config Config) PageData {
 }
 
 func HandleHttpRequestWithHtml(ctx context.Context, request AliyunFunctionRequest) (AliyunFunctionResponse, error) {
-	fmt.Println("阿里云函数环境，执行HandleRequest函数")
 	// 设置响应头
 	headers := map[string]string{
 		"Content-Type":                 "text/html; charset=utf-8",
@@ -331,49 +209,6 @@ func HandleHttpRequestWithHtml(ctx context.Context, request AliyunFunctionReques
 		Body:       htmlStr,
 	}, nil
 
-}
-
-// fetchProductInfo 获取商品信息
-func fetchProductInfo(url, cookie string) (*Product, error) {
-	// 创建HTTP客户端
-	client := &http.Client{}
-
-	// 创建请求
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("创建请求失败: %v", err)
-	}
-
-	// 设置cookie
-	req.Header.Set("Cookie", cookie)
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
-
-	// 发送请求
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("发送请求失败: %v", err)
-	}
-	defer resp.Body.Close()
-
-	// 读取响应内容
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("读取响应失败: %v", err)
-	}
-
-	// 解析HTML内容，获取所有商品
-	products, err := parseHTML(string(body))
-	if err != nil {
-		return nil, fmt.Errorf("解析HTML失败: %v", err)
-	}
-
-	// 如果没有找到商品，返回空商品
-	if len(products) == 0 {
-		return &Product{}, nil
-	}
-
-	// 返回第一个商品（向后兼容）
-	return products[0], nil
 }
 
 // fetchAllProductInfo 获取所有商品信息
@@ -558,38 +393,6 @@ func extractAttr(n *html.Node, tag, attr string) string {
 				// 如果没有指定属性，直接获取第一个匹配的标签
 				if result == "" {
 					result = ""
-				}
-			}
-		}
-
-		for c := node.FirstChild; c != nil; c = c.NextSibling {
-			traverse(c)
-		}
-	}
-
-	traverse(n)
-	return strings.TrimSpace(result)
-}
-
-// extractText 从HTML中提取指定标签的文本内容
-func extractText(n *html.Node, tag, attr, value string) string {
-	var result string
-
-	var traverse func(*html.Node)
-	traverse = func(node *html.Node) {
-		if node.Type == html.ElementNode && node.Data == tag {
-			// 如果指定了属性，检查属性值
-			if attr != "" && value != "" {
-				for _, a := range node.Attr {
-					if a.Key == attr && a.Val == value {
-						result = getTextContent(node)
-						return
-					}
-				}
-			} else if attr == "" {
-				// 如果没有指定属性，直接获取第一个匹配的标签
-				if result == "" {
-					result = getTextContent(node)
 				}
 			}
 		}
@@ -897,207 +700,6 @@ func getPackagedUnit(spec string) string {
 	}
 
 	return "元/个"
-}
-
-// runTestMode 运行测试模式（返回JSON结果）
-func runTestMode() map[string]interface{} {
-	result := map[string]interface{}{
-		"mode":    "test",
-		"message": "功能测试完成",
-		"tests": map[string]interface{}{
-			"weight_parsing":    "通过",
-			"price_cleaning":    "通过",
-			"price_calculation": "通过",
-		},
-	}
-	return result
-}
-
-// runDebugModeForFunction 运行调试模式（返回JSON结果）
-func runDebugModeForFunction(url, cookie string) map[string]interface{} {
-	result := map[string]interface{}{
-		"mode":    "debug",
-		"url":     url,
-		"message": "调试模式执行完成",
-	}
-
-	// 如果提供了URL和Cookie，执行实际的调试
-	if url != "" && cookie != "" {
-		// 获取网页内容
-		client := &http.Client{
-			Timeout: 30 * time.Second,
-		}
-		req, err := http.NewRequest("GET", url, nil)
-		if err == nil {
-			req.Header.Set("Cookie", cookie)
-			req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
-
-			resp, err := client.Do(req)
-			if err == nil {
-				defer resp.Body.Close()
-				body, err := io.ReadAll(resp.Body)
-				if err == nil {
-					htmlContent := string(body)
-					result["html_length"] = len(htmlContent)
-					result["status"] = "success"
-
-					// 解析HTML
-					doc, err := html.Parse(strings.NewReader(htmlContent))
-					if err == nil {
-						// 查找index_picAD容器
-						productContainer := findNodeByClassname(doc, "div", "index_picAD")
-						if productContainer != nil {
-							result["container_found"] = true
-							// 计算子div数量
-							childDivCount := 0
-							for child := productContainer.FirstChild; child != nil; child = child.NextSibling {
-								if child.Type == html.ElementNode && child.Data == "div" {
-									childDivCount++
-								}
-							}
-							result["product_count"] = childDivCount
-						} else {
-							result["container_found"] = false
-						}
-					}
-				}
-			}
-		}
-	}
-
-	return result
-}
-
-// runNormalModeForFunction 运行正常模式（返回JSON结果）
-func runNormalModeForFunction(url, cookie string) map[string]interface{} {
-	fmt.Println("运行正常模式")
-	result := map[string]interface{}{
-		"mode":    "normal",
-		"url":     url,
-		"message": "商品信息获取完成",
-	}
-
-	// 获取所有商品信息
-	products, err := fetchAllProductInfo(url, cookie)
-	if err != nil {
-		result["error"] = err.Error()
-		result["status"] = "failed"
-		return result
-	}
-
-	result["status"] = "success"
-	result["total_products"] = len(products)
-	result["products"] = products
-
-	return result
-}
-
-// runDebugMode 运行调试模式
-func runDebugMode() {
-	fmt.Println("=== 调试模式 ===")
-
-	// 加载配置
-	config, err := LoadConfig("config.json")
-	if err != nil {
-		fmt.Printf("加载配置文件失败: %v\n", err)
-		fmt.Println("使用默认配置...")
-		config = GetConfig()
-	}
-
-	fmt.Printf("目标URL: %s\n", config.UrlFv)
-	fmt.Printf("超时设置: %d秒\n", config.Timeout)
-	fmt.Printf("重试次数: %d次\n", config.RetryCount)
-	fmt.Println("正在获取网页内容...")
-
-	// 获取网页内容
-	client := &http.Client{
-		Timeout: time.Duration(config.Timeout) * time.Second,
-	}
-	req, err := http.NewRequest("GET", config.UrlFv, nil)
-	if err != nil {
-		fmt.Printf("创建请求失败: %v\n", err)
-		return
-	}
-
-	req.Header.Set("Cookie", config.Cookie)
-	req.Header.Set("User-Agent", config.UserAgent)
-
-	resp, err := client.Do(req)
-	if err != nil {
-		fmt.Printf("发送请求失败: %v\n", err)
-		return
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		fmt.Printf("读取响应失败: %v\n", err)
-		return
-	}
-
-	htmlContent := string(body)
-	fmt.Printf("网页内容长度: %d 字符\n", len(htmlContent))
-
-	// 解析HTML
-	doc, err := html.Parse(strings.NewReader(htmlContent))
-	if err != nil {
-		fmt.Printf("解析HTML失败: %v\n", err)
-		return
-	}
-
-	// 查找index_picAD容器
-	fmt.Println("\n查找 index_picAD 容器...")
-	productContainer := findNodeByClassname(doc, "div", "index_picAD")
-	if productContainer == nil {
-		fmt.Println("❌ 未找到 index_picAD 容器")
-		fmt.Println("\n搜索所有包含 'pic' 的class...")
-		findSimilarClasses(doc, "pic")
-		return
-	}
-
-	fmt.Println("✅ 找到 index_picAD 容器")
-
-	// 计算子div数量
-	childDivCount := 0
-	for child := productContainer.FirstChild; child != nil; child = child.NextSibling {
-		if child.Type == html.ElementNode && child.Data == "div" {
-			childDivCount++
-		}
-	}
-
-	fmt.Printf("容器下有 %d 个子div\n", childDivCount)
-
-	// 解析前几个商品用于调试
-	fmt.Println("\n解析前3个商品div:")
-	count := 0
-	for child := productContainer.FirstChild; child != nil && count < 3; child = child.NextSibling {
-		if child.Type == html.ElementNode && child.Data == "div" {
-			count++
-			fmt.Printf("\n--- 商品div %d ---\n", count)
-
-			// 显示div的属性
-			for _, attr := range child.Attr {
-				fmt.Printf("属性: %s = %s\n", attr.Key, attr.Val)
-			}
-
-			// 解析商品信息
-			product := parseProductFromDiv(child)
-			fmt.Printf("解析结果:\n")
-			fmt.Printf("  名称: '%s'\n", product.Name)
-			fmt.Printf("  价格: %.2f元\n", product.Price)
-			fmt.Printf("  规格: '%s'\n", product.Spec)
-
-			if product.IsPackaged {
-				fmt.Printf("  包装价格: %.2f%s\n", product.PricePerJin, product.Unit)
-			} else {
-				fmt.Printf("  每斤价格: %.2f%s\n", product.PricePerJin, product.Unit)
-			}
-
-			// 显示原始文本内容
-			rawText := getTextContent(child)
-			fmt.Printf("  原始文本: '%s'\n", strings.TrimSpace(rawText))
-		}
-	}
 }
 
 // findSimilarClasses 查找相似的class名
