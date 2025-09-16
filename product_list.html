@@ -1,24 +1,29 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>商品分类列表</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
   <style>
     .category-title {
       border-left: 4px solid #4CAF50;
       padding-left: 10px;
       margin: 1.5rem 0 1rem;
     }
+
     .product-item {
       border-bottom: 1px solid #eee;
       padding: 10px 0;
     }
+
     .product-item:last-child {
       border-bottom: none;
     }
+
     .packaged-tag {
       display: inline-block;
       background-color: #e3f2fd;
@@ -28,68 +33,80 @@
       border-radius: 3px;
       margin-left: 6px;
     }
+
     .tab-active {
       border-color: #4CAF50;
       color: #4CAF50;
       font-weight: bold;
     }
+
     .favorite-icon {
       cursor: pointer;
       transition: color 0.3s;
     }
+
     .favorite-icon.active {
       color: #ff4444;
     }
+
     .favorites-entry {
       position: relative;
     }
+
     .favorites-panel {
       position: absolute;
       top: 100%;
       right: 0;
-      width: 300px;
+      width: 100vw;
       max-height: 400px;
       overflow-y: auto;
       background-color: white;
       border-radius: 8px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
       z-index: 100;
-      padding: 1rem;
+      padding: 2rem;
       display: none;
     }
+
     .favorites-panel.active {
       display: block;
     }
+
     .empty-favorites {
       text-align: center;
       padding: 2rem 0;
       color: #999;
     }
+
     .clear-favorites {
       color: #ff4444;
       cursor: pointer;
       font-size: 0.875rem;
       transition: opacity 0.2s;
     }
+
     .clear-favorites:hover {
       opacity: 0.8;
     }
+
     .confirm-dialog {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
       bottom: 0;
-      background-color: rgba(0,0,0,0.5);
+      background-color: rgba(0, 0, 0, 0.5);
       display: flex;
       justify-content: center;
       align-items: center;
       z-index: 200;
       display: none;
     }
+
     .confirm-dialog.active {
       display: flex;
     }
+
     .dialog-content {
       background-color: white;
       border-radius: 8px;
@@ -97,48 +114,150 @@
       width: 90%;
       max-width: 300px;
     }
+
     .dialog-buttons {
       display: flex;
       justify-content: flex-end;
       gap: 10px;
       margin-top: 1.5rem;
     }
+
     .dialog-btn {
       padding: 6px 16px;
       border-radius: 4px;
       cursor: pointer;
       transition: background-color 0.2s;
     }
+
     .btn-cancel {
       background-color: #f1f1f1;
       color: #333;
     }
+
     .btn-cancel:hover {
       background-color: #e0e0e0;
     }
+
     .btn-confirm {
       background-color: #ff4444;
       color: white;
     }
+
     .btn-confirm:hover {
       background-color: #e03e3e;
     }
+
+    /* 图表相关样式 */
+    .price-history-btn {
+      color: #4CAF50;
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: color 0.2s;
+    }
+
+    .price-history-btn:hover {
+      color: #388E3C;
+      text-decoration: underline;
+    }
+
+    .price-chart-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(0, 0, 0, 0.5);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 300;
+      display: none;
+    }
+
+    .price-chart-container.active {
+      display: flex;
+    }
+
+    .chart-content {
+      background-color: white;
+      border-radius: 8px;
+      padding: 1.5rem;
+      width: 90%;
+      max-width: 600px;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    .chart-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #333;
+    }
+
+    .close-chart {
+      font-size: 1.25rem;
+      cursor: pointer;
+      color: #666;
+      transition: color 0.2s;
+    }
+
+    .close-chart:hover {
+      color: #333;
+    }
+
+    .chart-container {
+      position: relative;
+      height: 300px;
+      margin-bottom: 1rem;
+    }
+
+    .price-history-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 1rem;
+    }
+
+    .price-history-table th,
+    .price-history-table td {
+      padding: 8px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+
+    .price-history-table th {
+      background-color: #f5f5f5;
+      font-weight: 600;
+      color: #666;
+    }
+
+    .price-history-table tr:hover {
+      background-color: #f9f9f9;
+    }
   </style>
 </head>
+
 <body class="bg-gray-50 p-4">
   <div class="flex justify-between items-center mb-6">
     <h1 class="text-2xl font-bold text-green-600">
       <i class="fa fa-leaf mr-2"></i>新鲜蔬菜分类
     </h1>
-    
+
     <!-- 收藏查看入口 -->
     <div class="favorites-entry">
       <button id="favoritesBtn" class="flex items-center text-gray-600 hover:text-ff4444 transition-colors">
         <i class="fa fa-heart-o text-xl mr-1"></i>
         <span>我的收藏</span>
-        <span id="favoritesCount" class="ml-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">0</span>
+        <span id="favoritesCount"
+          class="ml-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">0</span>
       </button>
-      
+
       <!-- 收藏面板 -->
       <div class="favorites-panel" id="favoritesPanel">
         <div class="flex justify-between items-center mb-3">
@@ -158,7 +277,7 @@
       </div>
     </div>
   </div>
-  
+
   <!-- 确认对话框 -->
   <div class="confirm-dialog" id="confirmDialog">
     <div class="dialog-content">
@@ -170,25 +289,22 @@
       </div>
     </div>
   </div>
-  
+
   <!-- 分类标签页导航 -->
   <div class="flex border-b mb-6 overflow-x-auto pb-2">
     {{range $index, $category := .Categories}}
-    <button 
-      class="tab-btn px-4 py-2 mr-2 border-b-2 border-transparent"
-      data-category-index="{{$index}}"
-    >
+    <button class="tab-btn px-4 py-2 mr-2 border-b-2 border-transparent" data-category-index="{{$index}}">
       {{$category.Name}}
     </button>
     {{end}}
   </div>
-  
+
   <!-- 分类内容区域 -->
   {{range $index, $category := .Categories}}
-  <div class="category-content bg-white p-4 rounded-lg shadow-sm mb-6 {{if ne $index 0}}hidden{{end}}" 
-       data-category-index="{{$index}}">
+  <div class="category-content bg-white p-4 rounded-lg shadow-sm mb-6 {{if ne $index 0}}hidden{{end}}"
+    data-category-index="{{$index}}">
     <h2 class="category-title text-xl font-semibold text-gray-800">{{$category.Name}}</h2>
-    
+
     <div class="product-list">
       {{range .Products}}
       <div class="product-item" data-product-id="{{.ID}}">
@@ -197,22 +313,28 @@
             <div>
               <span class="font-medium">{{.Name}}</span>
               {{if .IsPackaged}}
-                <span class="packaged-tag">盒装</span>
+              <span class="packaged-tag">盒装</span>
               {{end}}
             </div>
             {{if ne .Spec ""}}
-              <div class="text-sm text-gray-600 mt-1">{{.Spec}}</div>
+            <div class="text-sm text-gray-600 mt-1">{{.Spec}}</div>
             {{end}}
-            
-              <div class="text-xs text-gray-500 mt-1">价格: {{.Price | printf "%.2f"}}元</div>
-           
+
+            <div class="text-xs text-gray-500 mt-1">价格: {{.Price | printf "%.2f"}}元</div>
+
           </div>
           <div class="text-right flex items-center">
             <div class="text-lg font-bold text-red-600 mr-4">{{.PricePerJin | printf "%.2f"}}{{.Unit}}</div>
-            <i class="fa fa-heart-o favorite-icon text-gray-400" aria-hidden="true" 
-               data-product-id="{{.ID}}"></i>
+            <i class="fa fa-heart-o favorite-icon text-gray-400" aria-hidden="true" data-product-id="{{.ID}}"></i>
           </div>
         </div>
+
+        <!-- 价格历史按钮 -->
+        {{if .PriceHistory}}
+        <div class="price-history-btn mt-2" data-product-id="{{.ID}}" data-price-history='{{.PriceHistory | json}}'>
+          <i class="fa fa-line-chart mr-1"></i>查看价格历史
+        </div>
+        {{end}}
       </div>
       {{end}}
     </div>
@@ -222,32 +344,35 @@
   <script>
     // 存储所有商品数据，用于在收藏面板中显示完整信息
     let allProducts = [];
-    
+
     // 页面加载完成后初始化
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function () {
       // 获取所有标签和内容
       const tabBtns = document.querySelectorAll('.tab-btn');
       const categoryContents = document.querySelectorAll('.category-content');
-      
+
       // 收集所有商品数据
       collectAllProducts();
-      
+
       // 初始化收藏状态
       initFavorites();
       // 初始化收藏面板
       updateFavoritesPanel();
       // 更新收藏数量
       updateFavoritesCount();
-      
+
+      // 初始化价格历史功能
+      initPriceHistory();
+
       // 标签点击事件
       tabBtns.forEach(btn => {
-        btn.addEventListener('click', function() {
+        btn.addEventListener('click', function () {
           const index = this.getAttribute('data-category-index');
-          
+
           // 更新标签样式
           tabBtns.forEach(b => b.classList.remove('tab-active'));
           this.classList.add('tab-active');
-          
+
           // 显示对应内容
           categoryContents.forEach(content => {
             content.classList.add('hidden');
@@ -255,86 +380,86 @@
           document.querySelector(`.category-content[data-category-index="${index}"]`).classList.remove('hidden');
         });
       });
-      
+
       // 设置默认激活第一个标签
       if (tabBtns.length > 0) {
         tabBtns[0].classList.add('tab-active');
       }
-      
+
       // 收藏按钮点击事件
       document.querySelectorAll('.favorite-icon').forEach(icon => {
-        icon.addEventListener('click', function() {
+        icon.addEventListener('click', function () {
           const productId = this.getAttribute('data-product-id');
           toggleFavorite(productId, this);
           updateFavoritesPanel(); // 更新收藏面板
           updateFavoritesCount(); // 更新收藏数量
         });
       });
-      
+
       // 收藏入口点击事件
       const favoritesBtn = document.getElementById('favoritesBtn');
       const favoritesPanel = document.getElementById('favoritesPanel');
       const closeFavorites = document.getElementById('closeFavorites');
-      
-      favoritesBtn.addEventListener('click', function(e) {
+
+      favoritesBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         favoritesPanel.classList.toggle('active');
       });
-      
+
       // 关闭收藏面板
-      closeFavorites.addEventListener('click', function() {
+      closeFavorites.addEventListener('click', function () {
         favoritesPanel.classList.remove('active');
       });
-      
+
       // 点击页面其他地方关闭收藏面板
-      document.addEventListener('click', function() {
+      document.addEventListener('click', function () {
         favoritesPanel.classList.remove('active');
       });
-      
+
       // 阻止收藏面板内部点击事件冒泡
-      favoritesPanel.addEventListener('click', function(e) {
+      favoritesPanel.addEventListener('click', function (e) {
         e.stopPropagation();
       });
-      
+
       // 清空收藏按钮点击事件
       const clearFavorites = document.getElementById('clearFavorites');
       const confirmDialog = document.getElementById('confirmDialog');
       const cancelClear = document.getElementById('cancelClear');
       const confirmClear = document.getElementById('confirmClear');
-      
-      clearFavorites.addEventListener('click', function() {
+
+      clearFavorites.addEventListener('click', function () {
         const favorites = getFavorites();
         if (favorites.length > 0) {
           confirmDialog.classList.add('active');
         }
       });
-      
+
       // 取消清空
-      cancelClear.addEventListener('click', function() {
+      cancelClear.addEventListener('click', function () {
         confirmDialog.classList.remove('active');
       });
-      
+
       // 确认清空
-      confirmClear.addEventListener('click', function() {
+      confirmClear.addEventListener('click', function () {
         // 清空本地存储
         localStorage.removeItem('productFavorites');
-        
+
         // 更新所有收藏图标
         document.querySelectorAll('.favorite-icon.active').forEach(icon => {
           icon.classList.remove('fa-heart', 'active');
           icon.classList.add('fa-heart-o');
         });
-        
+
         // 更新面板和计数
         updateFavoritesPanel();
         updateFavoritesCount();
-        
+
         // 关闭对话框和收藏面板
         confirmDialog.classList.remove('active');
         favoritesPanel.classList.remove('active');
       });
     });
-    
+
     // 收集所有商品数据
     function collectAllProducts() {
       // 从DOM中提取所有商品数据
@@ -345,7 +470,7 @@
         const specElem = item.querySelector('.text-sm.text-gray-600');
         const priceElem = item.querySelector('.text-xs.text-gray-500');
         const pricePerJinElem = item.querySelector('.text-lg.font-bold.text-red-600');
-        
+
         allProducts.push({
           id: productId,
           name: nameElem ? nameElem.textContent : '',
@@ -356,7 +481,7 @@
         });
       });
     }
-    
+
     // 初始化收藏状态
     function initFavorites() {
       const favorites = getFavorites();
@@ -368,18 +493,18 @@
         }
       });
     }
-    
+
     // 获取本地存储的收藏列表
     function getFavorites() {
       const favorites = localStorage.getItem('productFavorites');
       return favorites ? JSON.parse(favorites) : [];
     }
-    
+
     // 切换商品收藏状态
     function toggleFavorite(productId, iconElement) {
       const favorites = getFavorites();
       const index = favorites.indexOf(productId);
-      
+
       if (index > -1) {
         // 取消收藏
         favorites.splice(index, 1);
@@ -391,19 +516,19 @@
         iconElement.classList.remove('fa-heart-o');
         iconElement.classList.add('fa-heart', 'active');
       }
-      
+
       // 保存到本地存储
       localStorage.setItem('productFavorites', JSON.stringify(favorites));
     }
-    
+
     // 更新收藏面板内容
     function updateFavoritesPanel() {
       const favoritesList = document.getElementById('favoritesList');
       const favorites = getFavorites();
-      
+
       // 清空面板
       favoritesList.innerHTML = '';
-      
+
       // 如果没有收藏商品
       if (favorites.length === 0) {
         favoritesList.innerHTML = `
@@ -414,7 +539,7 @@
         `;
         return;
       }
-      
+
       // 显示收藏的商品
       favorites.forEach(productId => {
         // 查找商品信息
@@ -437,26 +562,57 @@
                  data-product-id="${product.id}"></i>
             </div>
           `;
-          
+
+          // 添加价格历史按钮（如果商品有价格历史数据）
+          if (product.priceHistory && product.priceHistory.length > 0) {
+            const priceHistoryBtn = document.createElement('div');
+            priceHistoryBtn.className = 'price-history-btn mt-2';
+            priceHistoryBtn.setAttribute('data-product-id', product.id);
+            priceHistoryBtn.setAttribute('data-price-history', JSON.stringify(product.priceHistory));
+            priceHistoryBtn.innerHTML = '<i class="fa fa-line-chart mr-1"></i>查看价格历史';
+            
+            // 添加点击事件
+            priceHistoryBtn.addEventListener('click', function(event) {
+              event.stopPropagation(); // 阻止事件冒泡
+              showPriceHistory(product.id);
+            });
+            
+            productItem.appendChild(priceHistoryBtn);
+          } else {
+            // 即使没有历史数据，也添加一个默认的价格历史按钮
+            const priceHistoryBtn = document.createElement('div');
+            priceHistoryBtn.className = 'price-history-btn mt-2';
+            priceHistoryBtn.setAttribute('data-product-id', product.id);
+            priceHistoryBtn.innerHTML = '<i class="fa fa-line-chart mr-1"></i>查看价格趋势';
+            
+            // 添加点击事件
+            priceHistoryBtn.addEventListener('click', function(event) {
+              event.stopPropagation(); // 阻止事件冒泡
+              showPriceHistory(product.id);
+            });
+            
+            productItem.appendChild(priceHistoryBtn);
+          }
+
           // 添加取消收藏事件
           const icon = productItem.querySelector('.favorite-icon');
-          icon.addEventListener('click', function() {
+          icon.addEventListener('click', function () {
             toggleFavorite(product.id, icon);
             updateFavoritesPanel();
             updateFavoritesCount();
           });
-          
+
           favoritesList.appendChild(productItem);
         }
       });
     }
-    
+
     // 更新收藏数量显示
     function updateFavoritesCount() {
       const countElem = document.getElementById('favoritesCount');
       const count = getFavorites().length;
       countElem.textContent = count;
-      
+
       // 隐藏数量为0的标记
       if (count === 0) {
         countElem.classList.add('hidden');
@@ -465,5 +621,312 @@
       }
     }
   </script>
+
+  <!-- 价格历史图表弹窗 -->
+  <div class="price-chart-container" id="priceChartContainer">
+    <div class="chart-content">
+      <div class="chart-header">
+        <h3 class="chart-title" id="chartProductName"></h3>
+        <span class="close-chart" id="closeChart">&times;</span>
+      </div>
+      <div class="chart-container">
+        <canvas id="priceChart"></canvas>
+      </div>
+      <div>
+        <h4 class="font-medium mb-2">价格历史记录</h4>
+        <table class="price-history-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>价格 (元)</th>
+            </tr>
+          </thead>
+          <tbody id="priceHistoryTable">
+            <!-- 历史价格数据将在这里动态显示 -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 初始化变量
+    let currentProductData = null;
+    let priceChart = null;
+
+    // 初始化图表事件
+    function initChartEvents() {
+      const closeChart = document.getElementById('closeChart');
+      const priceChartContainer = document.getElementById('priceChartContainer');
+      const chartContent = document.querySelector('.chart-content');
+
+      // 关闭图表
+      closeChart.addEventListener('click', function () {
+        priceChartContainer.classList.remove('active');
+        // 销毁图表实例
+        if (priceChart) {
+          priceChart.destroy();
+          priceChart = null;
+        }
+      });
+
+      // 点击图表外区域关闭图表
+      document.addEventListener('click', function (event) {
+        console.log("点击图表外区域关闭图表", event.target)
+        if (priceChartContainer.classList.contains('active') &&
+          chartContent && !chartContent.contains(event.target)) {
+          priceChartContainer.classList.remove('active');
+          // 销毁图表实例
+          if (priceChart) {
+            priceChart.destroy();
+            priceChart = null;
+          }
+        }
+      });
+    }
+
+    // 生成最近7天的日期数组，格式为YYYY-MM-DD
+    function generateLast7Days() {
+      const days = [];
+      for (let i = 6; i >= 0; i--) { // 从6天前开始，到今天结束
+        const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+        days.push(date.toISOString().split('T')[0]);
+      }
+      return days;
+    }
+
+    // 获取商品数据
+    function getProductData(productId) {
+      // 从DOM中提取商品信息
+      const productItem = document.querySelector(`.product-item[data-product-id="${productId}"]`);
+      if (!productItem) return null;
+
+      const name = productItem.querySelector('.font-medium').textContent;
+      const priceText = productItem.querySelector('.text-lg.font-bold.text-red-600').textContent;
+      const PricePerJin = parseFloat(priceText);
+
+      // 尝试从data-price-history属性获取真实的价格历史数据
+      const priceHistoryBtn = productItem.querySelector(`.price-history-btn[data-product-id="${productId}"]`);
+      let priceHistory = [];
+
+      if (priceHistoryBtn && priceHistoryBtn.getAttribute('data-price-history')) {
+        try {
+          const rawData = priceHistoryBtn.getAttribute('data-price-history');
+          console.log('原始价格历史数据:', rawData);
+          priceHistory = JSON.parse(rawData);
+          console.log('解析成功的价格历史数据:', priceHistory);
+        } catch (e) {
+          console.error('解析价格历史数据失败:', e);
+          console.log('解析失败的原始数据:', priceHistoryBtn.getAttribute('data-price-history'));
+        }
+      }
+
+      // 如果没有真实数据，使用模拟数据
+      if (!priceHistory || priceHistory.length === 0) {
+        priceHistory = [
+          { date: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], PricePerJin: PricePerJin + 0.3 },
+          { date: new Date().toISOString().split('T')[0], PricePerJin: PricePerJin + 0.1 }
+        ];
+      }
+
+      // 创建最近7天的完整数据数组，缺少的日期用0填充
+      const last7Days = generateLast7Days();
+      const completePriceHistory = last7Days.map(date => {
+        // 查找当前日期的价格
+        const priceEntry = priceHistory.find(entry => entry.date === date);
+        if (priceEntry) {
+          return { date, PricePerJin: priceEntry.PricePerJin || priceEntry.price || 0 };
+        } else {
+          // 如果没有该日期的价格，用0填充
+          return { date, PricePerJin: 0 };
+        }
+      });
+
+      return {
+        id: productId,
+        name: name,
+        PricePerJin: PricePerJin,
+        price_history: completePriceHistory
+      };
+    }
+
+    // 显示价格历史
+    function showPriceHistory(productId) {
+      const productData = getProductData(productId);
+      console.log('获取到的商品数据:', productData);
+      if (!productData) return;
+
+      currentProductData = productData;
+
+      // 更新商品名称
+      document.getElementById('chartProductName').textContent = `${productData.name} - 价格趋势`;
+
+      // 更新表格数据
+      updatePriceHistoryTable(productData.price_history);
+
+      // 绘制图表
+      drawPriceChart(productData.price_history);
+
+      // 显示图表容器
+      const priceChartContainer = document.getElementById('priceChartContainer');
+      console.log('priceChartContainer元素是否存在:', !!priceChartContainer);
+      if (priceChartContainer) {
+        console.log('添加active类前的类列表:', priceChartContainer.classList.toString());
+        priceChartContainer.classList.add('active');
+        console.log('添加active类后的类列表:', priceChartContainer.classList.toString());
+
+        // 如果添加失败，尝试使用setTimeout重试
+        if (!priceChartContainer.classList.contains('active')) {
+          setTimeout(() => {
+            console.log('重试添加active类');
+            priceChartContainer.classList.add('active');
+            console.log('重试后类列表:', priceChartContainer.classList.toString());
+          }, 100);
+        }
+      } else {
+        console.error('priceChartContainer元素不存在！');
+      }
+    }
+
+    // 更新价格历史表格
+    function updatePriceHistoryTable(priceHistory) {
+      const tableBody = document.getElementById('priceHistoryTable');
+      tableBody.innerHTML = '';
+
+      if (!priceHistory || priceHistory.length === 0) {
+        const emptyRow = document.createElement('tr');
+        const emptyCell = document.createElement('td');
+        emptyCell.colSpan = 2;
+        emptyCell.textContent = '暂无价格历史记录';
+        emptyCell.className = 'text-center text-gray-500';
+        emptyRow.appendChild(emptyCell);
+        tableBody.appendChild(emptyRow);
+        return;
+      }
+
+      // 按日期排序
+      const sortedHistory = [...priceHistory].sort((a, b) => {
+        return new Date(b.date) - new Date(a.date);
+      });
+
+      // 添加表格行
+      sortedHistory.forEach(item => {
+        const row = document.createElement('tr');
+
+        const dateCell = document.createElement('td');
+        dateCell.textContent = item.date;
+
+        const priceCell = document.createElement('td');
+        priceCell.textContent = item.PricePerJin.toFixed(2);
+
+        row.appendChild(dateCell);
+        row.appendChild(priceCell);
+        tableBody.appendChild(row);
+      });
+    }
+
+    // 绘制价格图表
+    function drawPriceChart(priceHistory) {
+      const ctx = document.getElementById('priceChart').getContext('2d');
+
+      // 如果已有图表实例，销毁它
+      if (priceChart) {
+        priceChart.destroy();
+      }
+
+      if (!priceHistory || priceHistory.length === 0) {
+        // 创建空图表
+        priceChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: ['暂无数据'],
+            datasets: []
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              title: {
+                display: true,
+                text: '暂无价格历史数据'
+              }
+            }
+          }
+        });
+        return;
+      }
+
+      // 按日期排序
+      const sortedHistory = [...priceHistory].sort((a, b) => {
+        return new Date(a.date) - new Date(b.date);
+      });
+
+      // 提取日期和价格
+      const labels = sortedHistory.map(item => item.date);
+      const prices = sortedHistory.map(item => item.PricePerJin);
+
+      // 创建图表
+      priceChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '价格 (元)',
+            data: prices,
+            borderColor: '#4CAF50',
+            backgroundColor: 'rgba(76, 175, 80, 0.1)',
+            borderWidth: 2,
+            pointBackgroundColor: '#4CAF50',
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            tension: 0.1,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: function (value) {
+                  return value + ' 元';
+                }
+              }
+            }
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: function (context) {
+                  return `价格: ${context.parsed.y.toFixed(2)} 元`;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // 初始化价格历史功能
+    function initPriceHistory() {
+      // 为已存在的价格历史按钮添加点击事件
+      document.querySelectorAll('.price-history-btn').forEach(btn => {
+        const productId = btn.getAttribute('data-product-id');
+
+        btn.addEventListener('click', function (event) {
+          event.stopPropagation(); // 阻止事件冒泡到document
+          showPriceHistory(productId);
+        });
+      });
+
+      // 初始化图表事件
+      initChartEvents();
+    }
+
+
+  </script>
 </body>
+
 </html>

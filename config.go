@@ -18,6 +18,11 @@ type Config struct {
 	UserAgent  string `json:"user_agent"`  // 用户代理
 	Timeout    int    `json:"timeout"`     // 超时时间（秒）
 	RetryCount int    `json:"retry_count"` // 重试次数
+
+	// Redis配置
+	RedisAddr     string `json:"redis_addr"`     // Redis地址，格式：host:port
+	RedisPassword string `json:"redis_password"` // Redis密码
+	RedisDB       int    `json:"redis_db"`       // Redis数据库
 }
 
 // LoadConfig 从配置文件加载配置
@@ -71,6 +76,10 @@ func GetConfig() *Config {
 			UserAgent:  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
 			Timeout:    30,
 			RetryCount: 3,
+			// Redis默认配置
+			RedisAddr:     "localhost:6379",
+			RedisPassword: "",
+			RedisDB:       0,
 		}
 	}
 	return config

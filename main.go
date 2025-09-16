@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,13 +19,14 @@ import (
 )
 
 type Product struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`          // 商品名称
-	Price       float64 `json:"price"`         // 价格
-	Spec        string  `json:"spec"`          // 规格
-	PricePerJin float64 `json:"price_per_jin"` // 每斤价格
-	IsPackaged  bool    `json:"is_packaged"`   // 是否为包装商品（盒装、袋装等）
-	Unit        string  `json:"unit"`          // 价格单位（元/斤、元/盒、元/袋等）
+	ID           string                `json:"id"`
+	Name         string                `json:"name"`          // 商品名称
+	Price        float64               `json:"price"`         // 价格
+	Spec         string                `json:"spec"`          // 规格
+	PricePerJin  float64               `json:"price_per_jin"` // 每斤价格
+	IsPackaged   bool                  `json:"is_packaged"`   // 是否为包装商品（盒装、袋装等）
+	Unit         string                `json:"unit"`          // 价格单位（元/斤、元/盒、元/袋等）
+	PriceHistory []ProductPriceHistory `json:"price_history"` // 价格历史记录
 }
 
 // AliyunFunctionResponse 阿里云函数响应结构
@@ -175,15 +177,79 @@ func HandleHttpRequestWithHtml(ctx context.Context, request AliyunFunctionReques
 	config, err := LoadConfig("config.json")
 	if err != nil {
 		return AliyunFunctionResponse{
-			StatusCode: 500,
-			Headers:    headers,
-			Body:       fmt.Sprintf(`{"error": "加载配置文件失败: %v"}`, err),
-		}, nil
+				StatusCode: 500,
+				Headers:    headers,
+				Body:       fmt.Sprintf(`{"error": "加载配置文件失败: %v"}`, err),
+			},
+			nil
 	}
+
+	// 创建Redis客户端
+	redisConfig := RedisConfig{
+		Addr:     config.RedisAddr,
+		Password: config.RedisPassword,
+		DB:       config.RedisDB,
+	}
+	redisClient, err := NewRedisClient(redisConfig)
+	if err != nil {
+		// Redis连接失败时记录日志但不中断程序
+		fmt.Printf("Redis连接失败，将使用默认模式: %v\n", err)
+	}
+	defer func() {
+		if redisClient != nil {
+			redisClient.Close()
+		}
+	}()
 
 	data := fetchAllProductTypesConcurrently(*config)
 
-	tmpl := template.New("product_list.html").Option("missingkey=error")
+	// 保存价格到Redis并加载历史记录
+	if redisClient != nil {
+		for categoryIndex := range data.Categories {
+			for productIndex := range data.Categories[categoryIndex].Products {
+				product := &data.Categories[categoryIndex].Products[productIndex]
+
+				// 保存当前价格到Redis
+				if err := redisClient.SaveProductPrice(product.ID, product.PricePerJin); err != nil {
+					fmt.Printf("保存商品价格失败 (ID: %s): %v\n", product.ID, err)
+				}
+
+				// 获取历史价格记录
+				history, err := redisClient.GetProductPriceHistory(product.ID)
+				if err != nil {
+					fmt.Printf("获取商品历史价格失败 (ID: %s): %v\n", product.ID, err)
+				} else {
+					product.PriceHistory = history
+				}
+			}
+		}
+	}
+
+	// 定期清理旧价格记录（每小时执行一次）
+	if redisClient != nil {
+		// 这里可以根据实际情况调整清理频率
+		// 为了简单起见，每次请求都尝试清理
+		go func() {
+			if err := redisClient.CleanupOldPrices(); err != nil {
+				fmt.Printf("清理旧价格记录失败: %v\n", err)
+			}
+		}()
+	}
+
+	// 创建自定义模板函数
+	funcMap := template.FuncMap{
+		"json": func(v interface{}) string {
+			jsonBytes, err := json.Marshal(v)
+			if err != nil {
+				return ""
+			}
+			// 确保JSON字符串在HTML属性中正确显示
+			return string(jsonBytes)
+		},
+	}
+
+	// 创建模板并注册函数
+	tmpl := template.New("product_list.html").Funcs(funcMap).Option("missingkey=error")
 	tmpl, err = tmpl.ParseFiles("product_list.html")
 	if err != nil {
 		return AliyunFunctionResponse{
